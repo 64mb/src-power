@@ -1,6 +1,7 @@
 import {checkRunLink, isPlanPage, pullRequestPath} from './shared.js';
 
 const graphCard = '[data-qa="ci-task-graph-card"]';
+const graphView = '[class*="TaskGraph-module__main"]';
 const logsView = '[class*="LaunchLogView-module__mainContent"]';
 const drawerButtons = '[class*="LaunchPage-module__artifactsBody"] tbody td:last-child > button';
 const artifactButtons = [
@@ -68,23 +69,25 @@ function findPlans(button) {
 }
 
 function taskNamesByArtifact() {
-    const view = document.querySelector(logsView) ?? document.querySelector(graphCard);
-    for (const props of reactAncestors(view)) {
-        const workflows = props?.flux?.workflows;
-        if (!Array.isArray(workflows)) continue;
-        const names = new Map();
-        for (const workflow of workflows) {
-            for (const task of workflow.tasks ?? []) {
-                for (const cube of task.cubes ?? []) {
-                    for (const artifact of cube.artifacts ?? []) {
-                        if (isPlan(artifact) && task.name) names.set(artifact.id, task.name);
+    const names = new Map();
+    // graph cards may be virtualized, while the graph container keeps the full run
+    for (const selector of [graphView, logsView, graphCard]) {
+        for (const props of reactAncestors(document.querySelector(selector))) {
+            const workflows = props?.flux?.workflows;
+            if (!Array.isArray(workflows)) continue;
+            for (const workflow of workflows) {
+                for (const task of workflow.tasks ?? []) {
+                    for (const cube of task.cubes ?? []) {
+                        for (const artifact of cube.artifacts ?? []) {
+                            if (isPlan(artifact) && task.name) names.set(artifact.id, task.name);
+                        }
                     }
                 }
             }
+            if (names.size) return names;
         }
-        return names;
     }
-    return new Map();
+    return names;
 }
 
 function start() {
