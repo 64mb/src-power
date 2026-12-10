@@ -3,6 +3,10 @@ export function lineStyle(line, terraform, inHunk = false) {
         const text = line.trimStart();
         if (/^\+(?:\s|$)/.test(text)) return 'add';
         if (/^-(?:\s|$)/.test(text)) return 'remove';
+        if (/^~(?:\s|$)/.test(text)) return 'change';
+        if (/^(?:-\/\+|\+\/-|\.\/\+|\+\/\.)(?:\s|$)/.test(text)) return 'replace';
+        if (/^<=(?:\s|$)/.test(text)) return 'read';
+        if (/^\.[ \t]+(?:resource|data|forget)\b/.test(text)) return 'forget';
         return undefined;
     }
 
@@ -40,7 +44,7 @@ export function* diffLines(text, terraform) {
 
 export function hasPlanChanges(text, terraform) {
     if (terraform) {
-        if (/^(?:Changes to Outputs:|[ \t]*# .+ (?:has moved to |will no longer be managed by ))/m.test(text)) return true;
+        if (/^(?:Changes to Outputs:|[ \t]*# .+ (?:has moved to |will no longer be managed by |will be imported\b|will be removed from (?:the )?(?:Terraform |OpenTofu )?state\b))/m.test(text)) return true;
         const summary = /^Plan: (.+)$/m.exec(text)?.[1];
         if (summary) {
             return [...summary.matchAll(/\b(\d+) to (?:add|change|destroy|import|move|forget|remove)\b/g)]
@@ -51,9 +55,15 @@ export function hasPlanChanges(text, terraform) {
         return true;
     }
 
+    let readBodyIndent;
     for (const {line, style} of diffLines(text, terraform)) {
-        if (style === 'add' || style === 'remove' ||
-            (terraform && /^(?:~|-\/\+|\+\/-)\s/.test(line.trimStart()))) return true;
+        const content = line.trimStart();
+        if (!content) continue;
+        const indent = line.length - content.length;
+        if (readBodyIndent !== undefined && indent >= readBodyIndent) continue;
+        const readMarker = style === 'read' && /^<=[ \t]+(?=data\b)/.exec(content);
+        readBodyIndent = readMarker ? indent + readMarker[0].length : undefined;
+        if (style && style !== 'meta' && style !== 'read') return true;
     }
     return false;
 }

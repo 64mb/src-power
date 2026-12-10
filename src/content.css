@@ -164,6 +164,19 @@
     background: var(--g-color-base-danger-light);
     color: var(--g-color-text-danger);
 }
+.src-power-diff .change,
+.src-power-diff .forget {
+    background: var(--g-color-base-warning-light);
+    color: var(--g-color-text-warning);
+}
+.src-power-diff .replace {
+    background: var(--g-color-base-utility-light);
+    color: var(--g-color-text-utility);
+}
+.src-power-diff .read {
+    background: var(--g-color-base-info-light);
+    color: var(--g-color-text-info);
+}
 .src-power-diff .meta {
     color: var(--g-color-text-info);
 }

@@ -17,12 +17,40 @@ test('unified diff markers do not depend on a following space', () => {
     assert.equal(lineStyle('+new', false), 'add');
 });
 
+test('marks nested Terraform in-place changes and leaves context unstyled', () => {
+    const text = '  ~ column {\n      name = "duration"\n    ~ type = "UInt32" -> "Nullable(UInt32)"\n  }';
+    assert.deepEqual(Array.from(diffLines(text, true), ({style}) => style),
+        ['change', undefined, 'change', undefined]);
+    assert.equal(lineStyle('    ~user/path', true), undefined);
+    assert.equal(lineStyle('    ~ column {', false), undefined);
+});
+
+test('recognizes Terraform replacement, read and forget actions', () => {
+    for (const marker of ['-/+', '+/-', './+', '+/.']) {
+        const line = `  ${marker} resource "test" "name" {`;
+        assert.equal(lineStyle(line, true), 'replace');
+        assert.equal(hasPlanChanges(line, true), true);
+    }
+
+    const read = ' <= data "test" "name" {';
+    const forget = '   . resource "test" "name" {';
+    assert.equal(lineStyle(read, true), 'read');
+    assert.equal(lineStyle(forget, true), 'forget');
+    assert.equal(lineStyle('      ./tool', true), undefined);
+    assert.equal(hasPlanChanges(read, true), false);
+    assert.equal(hasPlanChanges(`${read}\n      + id = (known after apply)\n    }`, true), false);
+    assert.equal(hasPlanChanges(`${read}\n      + id = (known after apply)\n    }\n  + resource "test" "new" {`, true), true);
+    assert.equal(hasPlanChanges(forget, true), true);
+});
+
 test('marks Terraform plans with actions and unified diffs with changed lines', () => {
     assert.equal(hasPlanChanges('No changes. Your infrastructure matches the configuration.', true), false);
     assert.equal(hasPlanChanges('Plan: 0 to add, 0 to change, 0 to destroy.', true), false);
     assert.equal(hasPlanChanges('Plan: 0 to add, 2 to change, 0 to destroy.', true), true);
     assert.equal(hasPlanChanges('  # example.before has moved to example.after\nPlan: 0 to add, 0 to change, 0 to destroy.', true), true);
     assert.equal(hasPlanChanges('  # example.before will no longer be managed by Terraform, but will not be destroyed\nPlan: 0 to add, 0 to change, 0 to destroy.', true), true);
+    assert.equal(hasPlanChanges('  # example.before will be removed from the OpenTofu state but will not be destroyed\nPlan: 0 to add, 0 to change, 0 to destroy.', true), true);
+    assert.equal(hasPlanChanges('  # example.before will be imported', true), true);
     assert.equal(hasPlanChanges('Changes to Outputs:\n  + id = "new"', true), true);
     assert.equal(hasPlanChanges('  ~ in_place = "changed"', true), true);
     assert.equal(hasPlanChanges('    -- Keep the previous alias', true), false);
