@@ -1,0 +1,97 @@
+.src-power-theme {
+    --g-color-base-brand: #ff3233;
+    --g-color-base-brand-hover: #ec2526;
+    --g-color-base-brand-pressed: #d91e1f;
+}
+.src-power-button-theme {
+    background: transparent;
+}
+.src-power-task-label {
+    max-inline-size: min(15rem, 28vw);
+}
+.src-power-theme .g-button_view_outlined {
+    --g-button-text-color: var(--g-color-base-brand);
+    --g-button-text-color-hover: var(--g-color-base-brand-hover);
+}
+.src-power-dialog {
+    --_--side-padding: clamp(16px, 3vw, 32px);
+    --_--close-button-space: 0px;
+    box-sizing: border-box;
+    width: min(74rem, calc(100vw - 2rem));
+    max-height: calc(100dvh - 2rem);
+    padding: 0;
+    border: 0;
+    border-radius: var(--g-border-radius-xl);
+    background: var(--g-color-base-modal);
+    color: var(--g-color-text-primary);
+}
+.src-power-dialog::backdrop {
+    background: var(--g-color-sfx-veil, rgb(0 0 0 / 40%));
+}
+.src-power-dialog-header {
+    gap: 8px;
+}
+.src-power-dialog-close {
+    margin-inline-start: auto;
+}
+.src-power-plan-icon {
+    flex-shrink: 0;
+    color: var(--g-color-base-brand);
+}
+.src-power-job {
+    margin: 0 0 0.6rem;
+    overflow-wrap: anywhere;
+}
+.src-power-job code {
+    padding: 2px 6px;
+    border-radius: 4px;
+    background: var(--g-color-base-generic);
+    font: 400 0.9em var(--g-text-code-font-family, ui-monospace, monospace);
+}
+.src-power-dialog section + section {
+    margin-top: 1.2rem;
+}
+.src-power-plan-content,
+.src-power-diff {
+    border-radius: var(--g-border-radius-xl);
+    scrollbar-color: var(--g-color-scroll-handle) transparent;
+}
+.src-power-plan-content {
+    max-block-size: min(72dvh, max(8rem, calc(100dvh - 10rem)));
+    overflow: auto;
+    overscroll-behavior: contain;
+    clip-path: inset(0 round var(--g-border-radius-xl));
+    outline-offset: -2px;
+}
+.src-power-plan-content[data-single] {
+    background: var(--g-color-base-generic);
+}
+.src-power-plan-content[data-single] .src-power-diff {
+    overflow: visible;
+}
+.src-power-diff {
+    padding: 0.75rem;
+    margin: 0;
+    overflow: auto;
+    background: var(--g-color-base-generic);
+    color: var(--g-color-text-primary);
+    font: 13px/1.55 ui-monospace, monospace;
+}
+.src-power-diff span {
+    display: block;
+    width: max-content;
+    min-width: 100%;
+    box-sizing: border-box;
+    padding-inline: 0.25rem;
+}
+.src-power-diff .add {
+    background: var(--g-color-base-positive-light);
+    color: var(--g-color-text-positive);
+}
+.src-power-diff .remove {
+    background: var(--g-color-base-danger-light);
+    color: var(--g-color-text-danger);
+}
+.src-power-diff .meta {
+    color: var(--g-color-text-info);
+}

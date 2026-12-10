@@ -1,0 +1,314 @@
+import {useEffect, useRef, useState} from 'react';
+import {createRoot} from 'react-dom/client';
+import {FileCode, Xmark} from '@gravity-ui/icons';
+import {Button, Dialog, Icon, Label, Text, ThemeProvider} from '@gravity-ui/uikit';
+import '@gravity-ui/uikit/styles/styles.css';
+import './content.css';
+import {lineStyle} from './diff.js';
+import {api, checkRunLink, defaultOrigins, isPlanPage, terraformStyleReport} from './shared.js';
+
+const marker = 'data-src-power-plans';
+const taskMarker = 'data-src-power-plan-task';
+const surfaceMarker = 'data-src-power-surface';
+const replaceEvent = 'src-power:replace-content';
+const stylesheet = new CSSStyleSheet();
+stylesheet.replaceSync(__SRC_POWER_CSS__);
+
+function createSurface(kind) {
+    const host = document.createElement('span');
+    host.setAttribute(surfaceMarker, kind);
+    const shadow = host.attachShadow({mode: 'open'});
+    const sheets = shadow.adoptedStyleSheets;
+    (sheets.wrappedJSObject ?? sheets).push(stylesheet);
+    const mount = document.createElement('div');
+    shadow.append(mount);
+    return {host, mount, root: createRoot(mount)};
+}
+
+function getArchiveUrl(id) {
+    return new Promise((resolve, reject) => {
+        const request = crypto.randomUUID();
+        const timer = setTimeout(() => {
+            window.removeEventListener('message', onMessage);
+            reject(new Error('SourceCraft did not respond'));
+        }, 17000);
+
+        function onMessage(event) {
+            if (event.source !== window || event.origin !== location.origin ||
+                event.data?.type !== 'src-power:artifact-result' || event.data.request !== request) return;
+            window.removeEventListener('message', onMessage);
+            clearTimeout(timer);
+            if (event.data.error) reject(new Error(event.data.error));
+            else resolve(event.data.url);
+        }
+
+        window.addEventListener('message', onMessage);
+        window.postMessage({type: 'src-power:artifact-url', id, request}, location.origin);
+    });
+}
+
+function extractDiffs(reports) {
+    return reports.flatMap(({name, text}) => {
+        if (!/\.html$/i.test(name)) {
+            const plain = text.replace(/\u001b\[[0-?]*[ -/]*[@-~]/g, '');
+            const terraform = terraformStyleReport.test(name) || (
+                /(?:^|\/)plan\.txt$/i.test(name) &&
+                /^(?:Terraform\b|OpenTofu\b|Plan: \d+ to add,)/m.test(plain)
+            );
+            return [{name, text: plain, terraform}];
+        }
+        const template = document.createElement('template');
+        template.innerHTML = text;
+        return Array.from(template.content.querySelectorAll('pre'), (pre) => ({
+            name: pre.closest('.plan-section')?.querySelector('h2 span')?.textContent || name,
+            terraform: terraformStyleReport.test(name),
+            text: pre.textContent.replace(/^\r?\n/, ''),
+        })).filter((report) => report.text.trim());
+    });
+}
+
+function sourceTheme() {
+    return document.querySelectorAll('.g-root_theme_dark, .g-root_theme_light')[0]?.classList.contains('g-root_theme_dark')
+        ? 'dark' : 'light';
+}
+
+function PlanButton({plans, openPlan, theme, compact}) {
+    const [loading, setLoading] = useState(false);
+    return <ThemeProvider theme={theme} scoped rootClassName="src-power-theme src-power-button-theme">
+        <Button view="outlined" size={compact ? 's' : 'm'} loading={loading} onClick={async (event) => {
+            event.stopPropagation();
+            setLoading(true);
+            try {
+                await openPlan(plans);
+            } finally {
+                setLoading(false);
+            }
+        }}>
+            <Icon data={FileCode} size={16}/>Plan
+        </Button>
+    </ThemeProvider>;
+}
+
+function PlanDialog({data, onClose}) {
+    const dialog = useRef(null);
+    const open = Boolean(data);
+    const diffs = data?.diffs ?? [];
+    const single = diffs.length === 1;
+    const job = (name) => <Text as="p" variant="body-2" className="src-power-job">
+        Job: <code>{name}</code>
+    </Text>;
+    useEffect(() => {
+        const element = dialog.current;
+        if (open) element.showModal();
+        return () => {
+            if (element.open) element.close();
+        };
+    }, [open]);
+    return <ThemeProvider theme={sourceTheme()} scoped rootClassName="src-power-theme">
+        <dialog ref={dialog} className="src-power-dialog" aria-label="Plan"
+            onCancel={(event) => {
+                event.preventDefault();
+                onClose();
+            }}
+            onClick={(event) => {
+                if (event.target === event.currentTarget) onClose();
+            }}>
+            <Dialog.Header caption="Plan" className="src-power-dialog-header"
+                insertBefore={<Icon data={FileCode} size={20} className="src-power-plan-icon"/>}
+                insertAfter={<Button view="flat-secondary" className="src-power-dialog-close" aria-label="Close"
+                    onClick={onClose}><Icon data={Xmark} size={18}/></Button>}/>
+            <Dialog.Body>
+                {data?.error && <Text color="danger" role="alert">{data.error}</Text>}
+                {single && job(diffs[0].name)}
+                {diffs.length > 0 && <div className="src-power-plan-content" data-single={single || undefined}
+                    tabIndex={single ? 0 : undefined} role={single ? 'region' : undefined}
+                    aria-label={single ? diffs[0].name : undefined}>
+                    {diffs.map(({name, text, terraform}, index) => <section key={index}>
+                        {!single && job(name)}
+                        <pre className="src-power-diff" tabIndex={single ? undefined : 0}
+                            aria-label={single ? undefined : name}>
+                            {text.split(/\r?\n/).map((line, number) => (
+                                <span className={lineStyle(line, terraform)} key={number}>{line}{'\n'}</span>
+                            ))}
+                        </pre>
+                    </section>)}
+                </div>}
+            </Dialog.Body>
+        </dialog>
+    </ThemeProvider>;
+}
+
+async function start() {
+    let settings = await api.storage.local.get({origins: defaultOrigins, collapseTasks: true});
+    document.dispatchEvent(new Event(replaceEvent));
+    for (const host of document.querySelectorAll('span')) {
+        // older builds left unmarked hosts with an extension-specific theme in their shadow roots
+        if (host.hasAttribute(surfaceMarker) || host.shadowRoot?.querySelector('.src-power-theme')) host.remove();
+    }
+
+    const buttons = new Map();
+    const modal = createSurface('modal');
+    let result;
+    let activePlan;
+    let previousPath;
+    let scheduled = false;
+    let stopped = false;
+
+    function display(data) {
+        result = data;
+        modal.root.render(<PlanDialog data={result} onClose={() => display(undefined)}/>);
+    }
+
+    async function openPlan(ids) {
+        const current = Symbol();
+        const path = location.pathname;
+        activePlan = current;
+        display(undefined);
+        try {
+            const results = await Promise.allSettled(ids.map(async (id) => {
+                const url = await getArchiveUrl(id);
+                const response = await api.runtime.sendMessage({type: 'src-power:load-archive', url});
+                if (response.error) throw new Error(response.error);
+                const diffs = extractDiffs(response.reports);
+                if (!diffs.length) throw new Error('The plan report contains no readable diff');
+                return diffs;
+            }));
+            const diffs = results.flatMap((result) => result.status === 'fulfilled' ? result.value : []);
+            const failure = results.find((result) => result.status === 'rejected');
+            if (!diffs.length) throw failure?.reason ?? new Error('The plan report contains no readable diff');
+            const error = failure && `Some plans could not be opened. ${failure.reason.message}`;
+            if (activePlan === current && location.pathname === path) display({diffs, error});
+        } catch (error) {
+            if (activePlan === current && location.pathname === path) display({error: error.message});
+        }
+    }
+
+    function removeButton(surface) {
+        surface.visibility?.abort();
+        surface.root.unmount();
+        surface.host.remove();
+        surface.label?.root.unmount();
+        surface.label?.host.remove();
+    }
+
+    function setCheckVisibility(surface, row) {
+        surface.visibility = new AbortController();
+        const {signal} = surface.visibility;
+        const update = () => {
+            const visible = row.matches(':hover, :focus-within') || matchMedia('(hover: none)').matches;
+            surface.host.style.opacity = visible ? '1' : '0';
+            surface.host.style.pointerEvents = visible ? '' : 'none';
+        };
+        for (const event of ['pointerenter', 'pointerleave', 'focusin', 'focusout']) {
+            row.addEventListener(event, () => requestAnimationFrame(update), {signal});
+        }
+        update();
+    }
+
+    function scan() {
+        scheduled = false;
+        if (stopped) return;
+        const enabled = isPlanPage(location.pathname) && settings.origins.includes(location.origin);
+        document.documentElement.toggleAttribute('data-src-power-enabled', enabled);
+        const artifacts = new Set(enabled ? document.querySelectorAll(`[${marker}]`) : []);
+        if (!enabled || previousPath !== location.pathname) {
+            activePlan = undefined;
+            if (result) display(undefined);
+        }
+        for (const [button, surface] of buttons) {
+            if (!artifacts.has(button)) {
+                removeButton(surface);
+                buttons.delete(button);
+            }
+        }
+
+        const theme = sourceTheme();
+        for (const button of artifacts) {
+            const plans = button.getAttribute(marker);
+            const row = button.matches(checkRunLink) && button.closest('[data-qa="merge-check"]');
+            const actions = row && row.querySelector('[class*="MergeCheckLayout-module__actions"]');
+            let surface = buttons.get(button);
+            if (!surface) {
+                surface = createSurface('button');
+                surface.host.style.cssText = 'display:inline-flex;margin-inline-end:4px';
+                for (const name of ['pointerdown', 'mousedown', 'click', 'dblclick']) {
+                    surface.host.addEventListener(name, (event) => event.stopPropagation());
+                }
+                buttons.set(button, surface);
+                if (row) setCheckVisibility(surface, row);
+            }
+            if (actions) {
+                if (actions.firstChild !== surface.host) actions.prepend(surface.host);
+            } else if (button.previousSibling !== surface.host) {
+                button.before(surface.host);
+            }
+            if (surface.plans !== plans || surface.theme !== theme) {
+                surface.plans = plans;
+                surface.theme = theme;
+                surface.root.render(<PlanButton plans={plans.split(',')} openPlan={openPlan} theme={theme}
+                    compact={Boolean(row)}/>);
+            }
+
+            const taskName = button.getAttribute(taskMarker);
+            const pathCell = taskName && button.closest('tr')?.cells[0];
+            const path = pathCell?.firstElementChild ?? pathCell;
+            if (path) {
+                const label = surface.label ??= createSurface('label');
+                label.host.style.display = 'inline-flex';
+                if (label.host.parentElement !== path) path.append(label.host);
+                if (label.taskName !== taskName || label.theme !== theme) {
+                    label.taskName = taskName;
+                    label.theme = theme;
+                    label.root.render(
+                        <ThemeProvider theme={theme} scoped rootClassName="src-power-theme src-power-button-theme">
+                            <Label size="xs" className="src-power-task-label" title={taskName}>{taskName}</Label>
+                        </ThemeProvider>,
+                    );
+                }
+            } else if (surface.label) {
+                surface.label.root.unmount();
+                surface.label.host.remove();
+                delete surface.label;
+            }
+        }
+        previousPath = location.pathname;
+        document.documentElement.toggleAttribute('data-src-power-collapse', enabled && settings.collapseTasks);
+    }
+
+    function schedule() {
+        if (scheduled || stopped) return;
+        scheduled = true;
+        requestAnimationFrame(scan);
+    }
+
+    function onStorageChanged(changes, area) {
+        if (area !== 'local') return;
+        if (changes.origins) settings.origins = changes.origins.newValue ?? defaultOrigins;
+        if (changes.collapseTasks) settings.collapseTasks = changes.collapseTasks.newValue ?? true;
+        schedule();
+    }
+
+    const observer = new MutationObserver(schedule);
+    document.addEventListener(replaceEvent, () => {
+        stopped = true;
+        activePlan = undefined;
+        observer.disconnect();
+        for (const surface of buttons.values()) removeButton(surface);
+        buttons.clear();
+        modal.root.unmount();
+        modal.host.remove();
+        api.storage.onChanged.removeListener(onStorageChanged);
+    }, {once: true});
+    document.body.append(modal.host);
+    display(undefined);
+    api.storage.onChanged.addListener(onStorageChanged);
+    observer.observe(document.documentElement, {
+        subtree: true, childList: true, attributes: true, attributeFilter: [marker, taskMarker, 'class'],
+    });
+    schedule();
+}
+
+if (!globalThis.srcPowerContentStarted) {
+    globalThis.srcPowerContentStarted = true;
+    start().catch((error) => console.error('SRC Power initialization failed', error));
+}

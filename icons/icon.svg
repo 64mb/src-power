@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <g transform="translate(1 1) scale(.91)" fill-rule="evenodd">
+    <path fill="#FF3233" d="M0 5.6 8.313 0l-2.35 10.934L1.4 14l11.069 7.438L8.313 28 0 22.4zm24.293 6.85L26.6 14 15.53 21.438 19.687 28 28 22.4V6.563z"/>
+    <path fill="#151515" stroke="#fff" stroke-width="1" stroke-linejoin="round" paint-order="stroke fill" d="M19.994 14h-3.938l2.04-9.491L12.118 14H8.18L10.72 2.188H27.43z"/>
+  </g>
+  <path fill="#fff" stroke="#fff" stroke-width="3" stroke-linejoin="round" d="M20 17h8v2h2v5h-2v2h-4v4h-4z"/>
+  <path fill="#151515" fill-rule="evenodd" d="M20 17h8v2h2v5h-2v2h-4v4h-4zm4 3v3h3v-3z"/>
+</svg>
