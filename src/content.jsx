@@ -109,18 +109,36 @@ function JobName({diff: {name, text, terraform}, as}) {
 function PlanSection({diff}) {
     const [reviewed, setReviewed] = useState(false);
     const [expanded, setExpanded] = useState(false);
+    const headerReview = useRef(null);
+    const reviewLabel = `Mark ${diff.name} as reviewed`;
+    const reviewIcon = reviewed ? CheckDouble : Check;
+
+    function toggleReviewed() {
+        if (!reviewed) setExpanded(false);
+        setReviewed(!reviewed);
+    }
+
     return <div className="src-power-plan-section">
         <Disclosure size="l" summary={<JobName diff={diff} as="span"/>} keepMounted={false}
             className="src-power-plan-disclosure" expanded={expanded} onUpdate={setExpanded}>
-            <PlanDiff {...diff}/>
+            <div className="src-power-diff-card">
+                <PlanDiff {...diff}/>
+                <div className="src-power-diff-actions">
+                    <Button view={reviewed ? 'outlined-success' : 'outlined'} className="src-power-review-action"
+                        aria-label={`${reviewed ? 'Reviewed' : 'Mark as reviewed'}: ${diff.name}`} selected={reviewed} onClick={() => {
+                            if (!reviewed) headerReview.current?.focus();
+                            toggleReviewed();
+                        }}>
+                        <Icon data={reviewIcon} size={16}/>
+                        {reviewed ? 'Reviewed' : 'Mark as reviewed'}
+                    </Button>
+                </div>
+            </div>
         </Disclosure>
-        <Button size="s" view={reviewed ? 'outlined-success' : 'flat-secondary'} className="src-power-plan-review"
-            aria-label={`Mark ${diff.name} as reviewed`} selected={reviewed}
-            title={reviewed ? 'Reviewed' : 'Mark as reviewed'} onClick={() => {
-                if (!reviewed) setExpanded(false);
-                setReviewed(!reviewed);
-            }}>
-            <Icon data={reviewed ? CheckDouble : Check} size={14}/>
+        <Button ref={headerReview} size="s" view={reviewed ? 'outlined-success' : 'flat-secondary'}
+            className="src-power-plan-review" aria-label={reviewLabel} selected={reviewed}
+            title={reviewed ? 'Reviewed' : 'Mark as reviewed'} onClick={toggleReviewed}>
+            <Icon data={reviewIcon} size={14}/>
         </Button>
     </div>;
 }

@@ -35,11 +35,13 @@
 .src-power-dialog-header {
     gap: 8px;
     flex-shrink: 0;
+    padding-block-start: var(--_--side-padding);
 }
 .src-power-dialog .g-dialog-body {
     display: flex;
     flex-direction: column;
     min-block-size: 0;
+    padding-block-end: var(--_--side-padding);
 }
 .src-power-dialog .g-dialog-body > :not(.src-power-plan-content) {
     flex-shrink: 0;
@@ -94,8 +96,27 @@
 .src-power-plan-section + .src-power-plan-section {
     margin-top: 0.5rem;
 }
-.src-power-plan-section .src-power-diff {
+.src-power-diff-card {
     margin-top: 0.5rem;
+    padding-block-end: 0.75rem;
+    border-radius: var(--g-border-radius-xl);
+    background: var(--g-color-base-generic);
+}
+.src-power-diff-card .src-power-diff {
+    background: transparent;
+}
+.src-power-diff-actions {
+    display: flex;
+    justify-content: flex-end;
+    padding-inline: 0.75rem;
+}
+.src-power-review-action {
+    --g-button-background-color: var(--g-color-base-modal);
+    --g-button-background-color-hover: var(--g-color-base-modal);
+}
+.src-power-theme .src-power-review-action.g-button_view_outlined {
+    --g-button-text-color: var(--g-color-text-primary);
+    --g-button-text-color-hover: var(--g-color-text-primary);
 }
 .src-power-plan-section .src-power-job {
     margin: 0;
