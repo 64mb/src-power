@@ -48,8 +48,15 @@
     background: var(--g-color-base-generic);
     font: 400 0.9em var(--g-text-code-font-family, ui-monospace, monospace);
 }
-.src-power-dialog section + section {
-    margin-top: 1.2rem;
+.src-power-plan-section + .src-power-plan-section {
+    margin-top: 0.75rem;
+}
+.src-power-plan-section .src-power-diff {
+    margin-top: 0.5rem;
+}
+.src-power-plan-section .src-power-job {
+    margin: 0;
+    text-align: start;
 }
 .src-power-plan-content,
 .src-power-diff {

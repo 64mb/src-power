@@ -1,7 +1,7 @@
 import {useEffect, useRef, useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {FileCode, Xmark} from '@gravity-ui/icons';
-import {Button, Dialog, Icon, Label, Text, ThemeProvider} from '@gravity-ui/uikit';
+import {Button, Dialog, Disclosure, Icon, Label, Text, ThemeProvider} from '@gravity-ui/uikit';
 import '@gravity-ui/uikit/styles/styles.css';
 import './content.css';
 import {lineStyle} from './diff.js';
@@ -89,12 +89,20 @@ function PlanButton({plans, openPlan, theme, compact}) {
     </ThemeProvider>;
 }
 
+function PlanDiff({name, text, terraform, single}) {
+    return <pre className="src-power-diff" tabIndex={single ? undefined : 0} aria-label={single ? undefined : name}>
+        {text.split(/\r?\n/).map((line, number) => (
+            <span className={lineStyle(line, terraform)} key={number}>{line}{'\n'}</span>
+        ))}
+    </pre>;
+}
+
 function PlanDialog({data, onClose}) {
     const dialog = useRef(null);
     const open = Boolean(data);
     const diffs = data?.diffs ?? [];
     const single = diffs.length === 1;
-    const job = (name) => <Text as="p" variant="body-2" className="src-power-job">
+    const job = (name, as) => <Text as={as} variant="body-2" className="src-power-job">
         Job: <code>{name}</code>
     </Text>;
     useEffect(() => {
@@ -119,19 +127,16 @@ function PlanDialog({data, onClose}) {
                     onClick={onClose}><Icon data={Xmark} size={18}/></Button>}/>
             <Dialog.Body>
                 {data?.error && <Text color="danger" role="alert">{data.error}</Text>}
-                {single && job(diffs[0].name)}
+                {single && job(diffs[0].name, 'p')}
                 {diffs.length > 0 && <div className="src-power-plan-content" data-single={single || undefined}
                     tabIndex={single ? 0 : undefined} role={single ? 'region' : undefined}
                     aria-label={single ? diffs[0].name : undefined}>
-                    {diffs.map(({name, text, terraform}, index) => <section key={index}>
-                        {!single && job(name)}
-                        <pre className="src-power-diff" tabIndex={single ? undefined : 0}
-                            aria-label={single ? undefined : name}>
-                            {text.split(/\r?\n/).map((line, number) => (
-                                <span className={lineStyle(line, terraform)} key={number}>{line}{'\n'}</span>
-                            ))}
-                        </pre>
-                    </section>)}
+                    {single ? <PlanDiff {...diffs[0]} single/> : diffs.map((diff, index) => (
+                        <Disclosure key={index} size="l" summary={job(diff.name, 'span')} keepMounted={false}
+                            className="src-power-plan-section">
+                            <PlanDiff {...diff}/>
+                        </Disclosure>
+                    ))}
                 </div>}
             </Dialog.Body>
         </dialog>
