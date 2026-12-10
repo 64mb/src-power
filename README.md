@@ -14,7 +14,7 @@ SRC Power opens deployment plan diffs from build artifacts in SourceCraft. It al
 - Hover over a pull request's CI check to preview the plans for its workflow, or open the workflow panel to preview a single step
 - Open the run's **Artifacts** panel to find the job name next to each available `./plan` and preview its diff beside the download button
 - Scroll long diffs inside the preview dialog, with additions and removals highlighted
-- Expand individual plans when a preview contains multiple reports
+- Expand individual plans when a preview contains multiple reports, spot changes with a red dot, and mark plans as reviewed until you close the dialog
 
 The extension downloads the archive when you click **Plan** and extracts the report in your browser. It supports Terraform and OpenTofu reports in HTML or plain text, InfraCtl HTML reports, and `.diff` and `.patch` files.
 

@@ -28,8 +28,21 @@
 .src-power-dialog::backdrop {
     background: var(--g-color-sfx-veil, rgb(0 0 0 / 40%));
 }
+.src-power-dialog[open] {
+    display: flex;
+    flex-direction: column;
+}
 .src-power-dialog-header {
     gap: 8px;
+    flex-shrink: 0;
+}
+.src-power-dialog .g-dialog-body {
+    display: flex;
+    flex-direction: column;
+    min-block-size: 0;
+}
+.src-power-dialog .g-dialog-body > :not(.src-power-plan-content) {
+    flex-shrink: 0;
 }
 .src-power-dialog-close {
     margin-inline-start: auto;
@@ -39,17 +52,47 @@
     color: var(--g-color-base-brand);
 }
 .src-power-job {
+    position: relative;
     margin: 0 0 0.6rem;
     overflow-wrap: anywhere;
 }
 .src-power-job code {
-    padding: 2px 6px;
+    display: inline-block;
+    max-inline-size: 100%;
+    padding: 1px 6px;
     border-radius: 4px;
     background: var(--g-color-base-generic);
     font: 400 0.9em var(--g-text-code-font-family, ui-monospace, monospace);
 }
+.src-power-change-dot {
+    position: absolute;
+    inset-inline-start: -3px;
+    inset-block-start: 0;
+    inline-size: 5px;
+    block-size: 5px;
+    border-radius: 50%;
+    background: var(--g-color-base-brand);
+}
+.src-power-plan-section {
+    display: grid;
+    grid-template-columns: minmax(0, max-content) auto minmax(0, 1fr);
+    align-items: center;
+    column-gap: 6px;
+}
+.src-power-plan-disclosure {
+    display: contents;
+}
+.src-power-plan-section .g-disclosure__content {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    min-width: 0;
+}
+.src-power-plan-review {
+    grid-column: 2;
+    grid-row: 1;
+}
 .src-power-plan-section + .src-power-plan-section {
-    margin-top: 0.75rem;
+    margin-top: 0.5rem;
 }
 .src-power-plan-section .src-power-diff {
     margin-top: 0.5rem;
@@ -64,13 +107,14 @@
     scrollbar-color: var(--g-color-scroll-handle) transparent;
 }
 .src-power-plan-content {
-    max-block-size: min(72dvh, max(8rem, calc(100dvh - 10rem)));
+    min-block-size: 0;
     overflow: auto;
     overscroll-behavior: contain;
     clip-path: inset(0 round var(--g-border-radius-xl));
     outline-offset: -2px;
 }
 .src-power-plan-content[data-single] {
+    max-block-size: 72dvh;
     background: var(--g-color-base-generic);
 }
 .src-power-plan-content[data-single] .src-power-diff {

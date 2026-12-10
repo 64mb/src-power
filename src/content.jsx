@@ -1,10 +1,10 @@
 import {useEffect, useRef, useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import {FileCode, Xmark} from '@gravity-ui/icons';
+import {Check, CheckDouble, FileCode, Xmark} from '@gravity-ui/icons';
 import {Button, Dialog, Disclosure, Icon, Label, Text, ThemeProvider} from '@gravity-ui/uikit';
 import '@gravity-ui/uikit/styles/styles.css';
 import './content.css';
-import {lineStyle} from './diff.js';
+import {diffLines, hasPlanChanges} from './diff.js';
 import {api, checkRunLink, defaultOrigins, isPlanPage, terraformStyleReport} from './shared.js';
 
 const marker = 'data-src-power-plans';
@@ -91,10 +91,38 @@ function PlanButton({plans, openPlan, theme, compact}) {
 
 function PlanDiff({name, text, terraform, single}) {
     return <pre className="src-power-diff" tabIndex={single ? undefined : 0} aria-label={single ? undefined : name}>
-        {text.split(/\r?\n/).map((line, number) => (
-            <span className={lineStyle(line, terraform)} key={number}>{line}{'\n'}</span>
+        {Array.from(diffLines(text, terraform), ({line, style}, number) => (
+            <span className={style} key={number}>{line}{'\n'}</span>
         ))}
     </pre>;
+}
+
+function JobName({diff: {name, text, terraform}, as}) {
+    const changed = hasPlanChanges(text, terraform);
+    return <Text as={as} variant="body-2" className="src-power-job">
+        {changed && <span className="src-power-change-dot" role="img"
+            aria-label="Changes detected" title="Changes detected"/>}
+        Job: <code>{name}</code>
+    </Text>;
+}
+
+function PlanSection({diff}) {
+    const [reviewed, setReviewed] = useState(false);
+    const [expanded, setExpanded] = useState(false);
+    return <div className="src-power-plan-section">
+        <Disclosure size="l" summary={<JobName diff={diff} as="span"/>} keepMounted={false}
+            className="src-power-plan-disclosure" expanded={expanded} onUpdate={setExpanded}>
+            <PlanDiff {...diff}/>
+        </Disclosure>
+        <Button size="s" view={reviewed ? 'outlined-success' : 'flat-secondary'} className="src-power-plan-review"
+            aria-label={`Mark ${diff.name} as reviewed`} selected={reviewed}
+            title={reviewed ? 'Reviewed' : 'Mark as reviewed'} onClick={() => {
+                if (!reviewed) setExpanded(false);
+                setReviewed(!reviewed);
+            }}>
+            <Icon data={reviewed ? CheckDouble : Check} size={14}/>
+        </Button>
+    </div>;
 }
 
 function PlanDialog({data, onClose}) {
@@ -102,9 +130,6 @@ function PlanDialog({data, onClose}) {
     const open = Boolean(data);
     const diffs = data?.diffs ?? [];
     const single = diffs.length === 1;
-    const job = (name, as) => <Text as={as} variant="body-2" className="src-power-job">
-        Job: <code>{name}</code>
-    </Text>;
     useEffect(() => {
         const element = dialog.current;
         if (open) element.showModal();
@@ -127,16 +152,12 @@ function PlanDialog({data, onClose}) {
                     onClick={onClose}><Icon data={Xmark} size={18}/></Button>}/>
             <Dialog.Body>
                 {data?.error && <Text color="danger" role="alert">{data.error}</Text>}
-                {single && job(diffs[0].name, 'p')}
+                {single && <JobName diff={diffs[0]} as="p"/>}
                 {diffs.length > 0 && <div className="src-power-plan-content" data-single={single || undefined}
                     tabIndex={single ? 0 : undefined} role={single ? 'region' : undefined}
                     aria-label={single ? diffs[0].name : undefined}>
-                    {single ? <PlanDiff {...diffs[0]} single/> : diffs.map((diff, index) => (
-                        <Disclosure key={index} size="l" summary={job(diff.name, 'span')} keepMounted={false}
-                            className="src-power-plan-section">
-                            <PlanDiff {...diff}/>
-                        </Disclosure>
-                    ))}
+                    {single ? <PlanDiff {...diffs[0]} single/> :
+                        diffs.map((diff, index) => <PlanSection key={index} diff={diff}/>)}
                 </div>}
             </Dialog.Body>
         </dialog>

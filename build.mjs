@@ -30,6 +30,7 @@ async function writeThirdPartyNotices(metafile, outdir) {
     await writeFile(join(outdir, 'THIRD_PARTY_NOTICES.txt'), notices.join('\n'));
 }
 
+const {version} = JSON.parse(await readFile('package.json', 'utf8'));
 const target = process.argv[2];
 if (target && !['chromium', 'firefox'].includes(target)) throw new Error('Unknown browser');
 for (const browser of target ? [target] : ['chromium', 'firefox']) {
@@ -58,7 +59,7 @@ for (const browser of target ? [target] : ['chromium', 'firefox']) {
     const manifest = {
         manifest_version: 3,
         name: 'SRC Power',
-        version: '0.1.0',
+        version,
         description: 'View SourceCraft CI plan diffs and organize the Logs tree',
         permissions: ['storage', 'scripting'],
         host_permissions: ['https://sourcecraft.dev/*', 'https://storage.yandexcloud.net/*'],
