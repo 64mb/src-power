@@ -1,4 +1,4 @@
-import {terraformStyleReport} from './shared.js';
+import {terraformHtmlTitle, terraformStyleReport} from './shared.js';
 
 export const downloadLimit = 32 * 1024 * 1024;
 const expandedLimit = 64 * 1024 * 1024;
@@ -43,6 +43,11 @@ export async function extractReports(bytes) {
         const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
         bytes = await readBytes(stream, expandedLimit);
     }
+    const opening = decoder.decode(bytes.subarray(0, 8192));
+    if (/^\s*(?:<!doctype\s+html\b|<html\b)/i.test(opening) && terraformHtmlTitle.test(opening)) {
+        if (bytes.length > reportLimit) throw new Error('The plan report is too large');
+        return [{name: 'plan.html', text: decoder.decode(bytes)}];
+    }
     if (bytes.length < tarBlock || bytes.length % tarBlock !== 0 ||
         readString(bytes.subarray(257, 263)).trim() !== 'ustar') {
         throw new Error('Unsupported plan archive format');
@@ -71,7 +76,7 @@ export async function extractReports(bytes) {
         const name = nextName ?? [prefix, readString(header.subarray(0, 100))].filter(Boolean).join('/');
         nextName = undefined;
         if (type !== 0 && type !== 48) continue;
-        if (!terraformStyleReport.test(name) && !/(?:^|\/)(?:infractl-plan\.html|plan\.txt)$|\.(?:diff|patch)$/i.test(name)) continue;
+        if (!terraformStyleReport.test(name) && !/(?:^|\/)(?:infractl-plan\.html|plan\.(?:html|txt))$|\.(?:diff|patch)$/i.test(name)) continue;
         reportBytes += size;
         if (reportBytes > reportLimit || reports.length >= 100) throw new Error('The plan report is too large');
         reports.push({name, text: decoder.decode(data)});

@@ -27,7 +27,7 @@ function* reactAncestors(element) {
 }
 
 function isPlan(artifact) {
-    return /^\.\/plan(?:\/|\.txt)?$/.test(artifact?.localPath) &&
+    return /^\.\/plan(?:\/plan\.html|\/|\.txt|\.html)?$/.test(artifact?.localPath) &&
         artifact.status === 'AS_SUCCESS' && typeof artifact.id === 'string' && /^\d+$/.test(artifact.id);
 }
 

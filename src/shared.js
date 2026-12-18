@@ -5,6 +5,7 @@ export const pullRequestPath = /^\/[^/]+\/[^/]+\/pr\/\d+\/?$/;
 export const checkRunLink = '[data-qa="merge-check-open-run"]';
 export const archiveOrigin = 'https://storage.yandexcloud.net';
 export const terraformStyleReport = /(?:^|\/)(?:terraform|tofu|opentofu)-plan\.(?:html|txt)$/i;
+export const terraformHtmlTitle = /<title>[^<]*(?:Terraform|OpenTofu) Plan Report\b[^<]*<\/title>/i;
 
 export function isPlanPage(pathname) {
     return runPath.test(pathname) || pullRequestPath.test(pathname);

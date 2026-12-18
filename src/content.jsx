@@ -5,7 +5,7 @@ import {Button, Dialog, Disclosure, Icon, Label, Text, ThemeProvider} from '@gra
 import '@gravity-ui/uikit/styles/styles.css';
 import './content.css';
 import {diffLines, hasPlanChanges} from './diff.js';
-import {api, checkRunLink, defaultOrigins, isPlanPage, terraformStyleReport} from './shared.js';
+import {api, checkRunLink, defaultOrigins, isPlanPage, terraformHtmlTitle, terraformStyleReport} from './shared.js';
 
 const marker = 'data-src-power-plans';
 const taskMarker = 'data-src-power-plan-task';
@@ -59,9 +59,10 @@ function extractDiffs(reports) {
         }
         const template = document.createElement('template');
         template.innerHTML = text;
+        const terraform = terraformStyleReport.test(name) || terraformHtmlTitle.test(text);
         return Array.from(template.content.querySelectorAll('pre'), (pre) => ({
             name: pre.closest('.plan-section')?.querySelector('h2 span')?.textContent || name,
-            terraform: terraformStyleReport.test(name),
+            terraform,
             text: pre.textContent.replace(/^\r?\n/, ''),
         })).filter((report) => report.text.trim());
     });

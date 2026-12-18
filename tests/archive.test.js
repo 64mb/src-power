@@ -50,3 +50,10 @@ test('reads Terraform and OpenTofu HTML and TXT reports from nested paths', asyn
 test('stops reading an archive once it crosses the download limit', async () => {
     await assert.rejects(readBytes(new Blob(['123456']).stream(), 5), /too large/);
 });
+
+test('reads standalone Terraform HTML and the same report inside a plan archive', async () => {
+    const text = '<!DOCTYPE html><html><title>Terraform Plan Report</title><pre>Plan: 1 to add</pre></html>';
+    assert.deepEqual(await extractReports(Buffer.from(text)), [{name: 'plan.html', text}]);
+    assert.deepEqual(await extractReports(entry('plan/plan.html', text)), [{name: 'plan/plan.html', text}]);
+    await assert.rejects(extractReports(Buffer.from('<html><title>Sign in</title></html>')), /Unsupported/);
+});
