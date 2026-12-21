@@ -5,7 +5,15 @@ import {Button, Dialog, Disclosure, Icon, Label, Text, ThemeProvider} from '@gra
 import '@gravity-ui/uikit/styles/styles.css';
 import './content.css';
 import {diffLines, hasPlanChanges} from './diff.js';
-import {api, checkRunLink, defaultOrigins, isPlanPage, terraformHtmlTitle, terraformStyleReport} from './shared.js';
+import {api, archiveOrigin, checkRunLink, defaultOrigins, isPlanPage, pullRequestPath, terraformHtmlTitle, terraformStyleReport} from './shared.js';
+
+function isLinkedPlan(anchor) {
+    if (!URL.canParse(anchor.href)) return false;
+    const url = new URL(anchor.href);
+    return url.origin === archiveOrigin && !url.username && !url.password &&
+        /\.html$/i.test(url.pathname) &&
+        /^Open full (?:Terraform|OpenTofu) plan$/i.test(anchor.textContent.trim());
+}
 
 const marker = 'data-src-power-plans';
 const taskMarker = 'data-src-power-plan-task';
@@ -204,14 +212,14 @@ async function start() {
         modal.root.render(<PlanDialog data={result} onClose={() => display(undefined)}/>);
     }
 
-    async function openPlan(ids) {
+    async function openPlan(plans, resolveUrl = getArchiveUrl) {
         const current = Symbol();
         const path = location.pathname;
         activePlan = current;
         display(undefined);
         try {
-            const results = await Promise.allSettled(ids.map(async (id) => {
-                const url = await getArchiveUrl(id);
+            const results = await Promise.allSettled(plans.map(async (plan) => {
+                const url = await resolveUrl(plan);
                 const response = await api.runtime.sendMessage({type: 'src-power:load-archive', url});
                 if (response.error) throw new Error(response.error);
                 const diffs = extractDiffs(response.reports);
@@ -256,6 +264,10 @@ async function start() {
         const enabled = isPlanPage(location.pathname) && settings.origins.includes(location.origin);
         document.documentElement.toggleAttribute('data-src-power-enabled', enabled);
         const artifacts = new Set(enabled ? document.querySelectorAll(`[${marker}]`) : []);
+        const linkedPlans = new Set(enabled && pullRequestPath.test(location.pathname)
+            ? Array.from(document.querySelectorAll(`a[href^="${archiveOrigin}/"]`)).filter(isLinkedPlan)
+            : []);
+        for (const link of linkedPlans) artifacts.add(link);
         if (!enabled || previousPath !== location.pathname) {
             activePlan = undefined;
             if (result) display(undefined);
@@ -269,7 +281,8 @@ async function start() {
 
         const theme = sourceTheme();
         for (const button of artifacts) {
-            const plans = button.getAttribute(marker);
+            const linked = linkedPlans.has(button);
+            const plans = linked ? button.href : button.getAttribute(marker);
             const row = button.matches(checkRunLink) && button.closest('[data-qa="merge-check"]');
             const actions = row && row.querySelector('[class*="MergeCheckLayout-module__actions"]');
             let surface = buttons.get(button);
@@ -290,7 +303,8 @@ async function start() {
             if (surface.plans !== plans || surface.theme !== theme) {
                 surface.plans = plans;
                 surface.theme = theme;
-                surface.root.render(<PlanButton plans={plans.split(',')} openPlan={openPlan} theme={theme}
+                surface.root.render(<PlanButton plans={linked ? [plans] : plans.split(',')}
+                    openPlan={linked ? (urls) => openPlan(urls, (url) => url) : openPlan} theme={theme}
                     compact={Boolean(row)}/>);
             }
 
@@ -348,7 +362,7 @@ async function start() {
     display(undefined);
     api.storage.onChanged.addListener(onStorageChanged);
     observer.observe(document.documentElement, {
-        subtree: true, childList: true, attributes: true, attributeFilter: [marker, taskMarker, 'class'],
+        subtree: true, childList: true, attributes: true, attributeFilter: [marker, taskMarker, 'class', 'href'],
     });
     schedule();
 }
