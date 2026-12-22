@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {diffLines, hasPlanChanges, lineStyle} from '../src/diff.js';
+import {changeStarts, diffLines, hasPlanChanges, lineStyle} from '../src/diff.js';
 
 test('Terraform highlights change markers but ignores Lua comments and signed values', () => {
     assert.equal(lineStyle('      -- Keep the previous alias', true), undefined);
@@ -64,4 +64,25 @@ test('unified hunk treats changed lines resembling file headers as content', () 
     assert.equal(hasPlanChanges(text, false), true);
     assert.deepEqual(Array.from(diffLines(text, false), ({style}) => style),
         ['meta', 'meta', 'meta', 'remove', undefined, 'meta']);
+});
+
+test('navigation groups adjacent edits and skips file headers and context', () => {
+    const patch = '--- a\n+++ b\n@@ -1,3 +1,3 @@\n-old\n+new\n same\n-last\n+end';
+    assert.deepEqual([...changeStarts(patch, false)], [3, 6]);
+});
+
+test('navigation skips Terraform data reads and includes replacements', () => {
+    const plan = '  <= data "x" "y" {\n      + id = (known after apply)\n  }\n-/+ resource "a" "b" {\n  ~ value = 2';
+    assert.deepEqual([...changeStarts(plan, true)], [3]);
+});
+
+test('Terraform navigation skips the action legend', () => {
+    const plan = 'Resource actions are indicated with the following symbols:\n  + create\n  - destroy\n\n  + resource "a" "b" {';
+    assert.deepEqual([...changeStarts(plan, true)], [4]);
+});
+
+test('metadata-only plans have a navigation target', () => {
+    assert.deepEqual([...changeStarts('diff --git a b\nrename from a\nrename to b', false)], [1]);
+    assert.deepEqual([...changeStarts('  # example.a has moved to example.b', true)], [0]);
+    assert.deepEqual([...changeStarts('  # example.a will be imported', true)], [0]);
 });

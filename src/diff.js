@@ -42,28 +42,55 @@ export function* diffLines(text, terraform) {
     }
 }
 
+const terraformMetadata = /^(?:Changes to Outputs:|[ \t]*# .+ (?:has moved to |will no longer be managed by |will be imported\b|will be removed from (?:the )?(?:Terraform |OpenTofu )?state\b))/m;
+const fileMetadata = /^(?:rename from |old mode |new file mode |deleted file mode |Binary files .+ differ$|GIT binary patch$)/m;
+
 export function hasPlanChanges(text, terraform) {
     if (terraform) {
-        if (/^(?:Changes to Outputs:|[ \t]*# .+ (?:has moved to |will no longer be managed by |will be imported\b|will be removed from (?:the )?(?:Terraform |OpenTofu )?state\b))/m.test(text)) return true;
+        if (terraformMetadata.test(text)) return true;
         const summary = /^Plan: (.+)$/m.exec(text)?.[1];
         if (summary) {
             return [...summary.matchAll(/\b(\d+) to (?:add|change|destroy|import|move|forget|remove)\b/g)]
                 .some(([, count]) => Number(count) > 0);
         }
         if (/^No changes\./m.test(text)) return false;
-    } else if (/^(?:rename from |old mode |new file mode |deleted file mode |Binary files .+ differ$|GIT binary patch$)/m.test(text)) {
+    } else if (fileMetadata.test(text)) {
         return true;
     }
 
+    return !changeStarts(text, terraform).next().done;
+}
+
+export function* changeStarts(text, terraform) {
+    let legend = false;
+    let fallback;
+    let previous = -2;
+    let number = -1;
     let readBodyIndent;
     for (const {line, style} of diffLines(text, terraform)) {
+        number++;
         const content = line.trimStart();
-        if (!content) continue;
+        if (terraform && /following symbols:\s*$/.test(line)) {
+            legend = true;
+            continue;
+        }
+        if (!content) {
+            legend = false;
+            continue;
+        }
+        if (legend && style) continue;
+        legend = false;
+        if (fallback === undefined && (terraform ? terraformMetadata : fileMetadata).test(line)) {
+            fallback = number;
+        }
         const indent = line.length - content.length;
         if (readBodyIndent !== undefined && indent >= readBodyIndent) continue;
         const readMarker = style === 'read' && /^<=[ \t]+(?=data\b)/.exec(content);
         readBodyIndent = readMarker ? indent + readMarker[0].length : undefined;
-        if (style && style !== 'meta' && style !== 'read') return true;
+        if (style && style !== 'meta' && style !== 'read') {
+            if (previous !== number - 1) yield number;
+            previous = number;
+        }
     }
-    return false;
+    if (previous === -2 && fallback !== undefined) yield fallback;
 }

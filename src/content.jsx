@@ -1,10 +1,10 @@
-import {useEffect, useRef, useState} from 'react';
+import {memo, useLayoutEffect, useMemo, useEffect, useRef, useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import {Check, CheckDouble, FileCode, Xmark} from '@gravity-ui/icons';
+import {ArrowDown, ArrowUp, Check, CheckDouble, FileCode, Xmark} from '@gravity-ui/icons';
 import {Button, Dialog, Disclosure, Icon, Label, Text, ThemeProvider} from '@gravity-ui/uikit';
 import '@gravity-ui/uikit/styles/styles.css';
 import './content.css';
-import {diffLines, hasPlanChanges} from './diff.js';
+import {changeStarts, diffLines, hasPlanChanges} from './diff.js';
 import {api, archiveOrigin, checkRunLink, defaultOrigins, isPlanPage, pullRequestPath, terraformHtmlTitle, terraformStyleReport} from './shared.js';
 
 function isLinkedPlan(anchor) {
@@ -98,13 +98,13 @@ function PlanButton({plans, openPlan, theme, compact}) {
     </ThemeProvider>;
 }
 
-function PlanDiff({name, text, terraform, single}) {
+const PlanDiff = memo(function PlanDiff({name, text, terraform, single, changes}) {
     return <pre className="src-power-diff" tabIndex={single ? undefined : 0} aria-label={single ? undefined : name}>
         {Array.from(diffLines(text, terraform), ({line, style}, number) => (
-            <span className={style} key={number}>{line}{'\n'}</span>
+            <span data-change={changes.get(number)} className={style} key={number}>{line}{'\n'}</span>
         ))}
     </pre>;
-}
+});
 
 function JobName({diff: {name, text, terraform}, as}) {
     const changed = hasPlanChanges(text, terraform);
@@ -115,9 +115,8 @@ function JobName({diff: {name, text, terraform}, as}) {
     </Text>;
 }
 
-function PlanSection({diff}) {
+function PlanSection({diff, expanded, setExpanded}) {
     const [reviewed, setReviewed] = useState(false);
-    const [expanded, setExpanded] = useState(false);
     const headerReview = useRef(null);
     const reviewLabel = `Mark ${diff.name} as reviewed`;
     const reviewIcon = reviewed ? CheckDouble : Check;
@@ -153,19 +152,97 @@ function PlanSection({diff}) {
 }
 
 function PlanDialog({data, onClose}) {
+    return data ? <OpenPlanDialog data={data} onClose={onClose}/> : null;
+}
+
+function OpenPlanDialog({data, onClose}) {
     const dialog = useRef(null);
-    const open = Boolean(data);
-    const diffs = data?.diffs ?? [];
+    const content = useRef(null);
+    const [expanded, setExpanded] = useState({});
+    const [current, setCurrent] = useState(-1);
+    const pending = useRef(null);
+    const visibleChanges = useRef([]);
+    const lastTop = useRef(0);
+    const {diffs, owners} = useMemo(() => {
+        const owners = [];
+        const diffs = (data.diffs ?? []).map((diff, index) => {
+            const changes = new Map();
+            for (const line of changeStarts(diff.text, diff.terraform)) {
+                changes.set(line, owners.length);
+                owners.push(index);
+            }
+            return {...diff, changes};
+        });
+        return {diffs, owners};
+    }, [data]);
     const single = diffs.length === 1;
+    const modifier = navigator.platform.startsWith('Mac') ? '⌥' : 'Alt+';
+
     useEffect(() => {
         const element = dialog.current;
-        if (open) element.showModal();
-        return () => {
-            if (element.open) element.close();
-        };
-    }, [open]);
+        element.showModal();
+        return () => element.close();
+    }, []);
+
+    function move(step) {
+        const total = owners.length;
+        const next = current < 0 ? (step > 0 ? 0 : total - 1) : (current + step + total) % total;
+        pending.current = next;
+        setExpanded(previous => ({...previous, [owners[next]]: true}));
+        setCurrent(next);
+    }
+
+    useLayoutEffect(() => {
+        visibleChanges.current = Array.from(content.current?.querySelectorAll('[data-change]') ?? [])
+            .filter(row => single || expanded[owners[row.dataset.change]]);
+    }, [expanded, owners, single]);
+
+    useLayoutEffect(() => {
+        const viewport = content.current;
+        if (!viewport) return;
+        viewport.querySelector('[data-change][aria-current]')?.removeAttribute('aria-current');
+        const target = viewport.querySelector(`[data-change="${current}"]`);
+        if (!target) return;
+        target.setAttribute('aria-current', 'true');
+        if (pending.current === current) {
+            pending.current = null;
+            viewport.scrollTop += target.getBoundingClientRect().top - viewport.getBoundingClientRect().top
+                - (viewport.clientHeight - target.offsetHeight) / 2;
+            lastTop.current = viewport.scrollTop;
+        }
+    }, [current, expanded]);
+
+    function syncScroll({currentTarget: viewport}) {
+        if (viewport.scrollTop === lastTop.current) return;
+        lastTop.current = viewport.scrollTop;
+        const center = viewport.getBoundingClientRect().top + viewport.clientHeight / 2;
+        const rows = visibleChanges.current;
+        if (!rows.length) return;
+        let low = 0;
+        let high = rows.length - 1;
+        while (low < high) {
+            const middle = Math.floor((low + high) / 2);
+            if (rows[middle].getBoundingClientRect().top < center) low = middle + 1;
+            else high = middle;
+        }
+        const distance = row => Math.abs(row.getBoundingClientRect().top - center);
+        if (low && distance(rows[low - 1]) < distance(rows[low])) low--;
+        setCurrent(Number(rows[low].dataset.change));
+    }
+
+    const plans = useMemo(() => single ? <PlanDiff {...diffs[0]} single/> :
+        diffs.map((diff, index) => <PlanSection key={index} diff={diff} expanded={Boolean(expanded[index])}
+            setExpanded={value => setExpanded(previous => ({...previous, [index]: value}))}/>),
+    [diffs, single, expanded]);
+
     return <ThemeProvider theme={sourceTheme()} scoped rootClassName="src-power-theme">
         <dialog ref={dialog} className="src-power-dialog" aria-label="Plan"
+            onKeyDown={event => {
+                if (!owners.length || !event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+                if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+                event.preventDefault();
+                move(event.key === 'ArrowUp' ? -1 : 1);
+            }}
             onCancel={(event) => {
                 event.preventDefault();
                 onClose();
@@ -175,16 +252,24 @@ function PlanDialog({data, onClose}) {
             }}>
             <Dialog.Header caption="Plan" className="src-power-dialog-header"
                 insertBefore={<Icon data={FileCode} size={20} className="src-power-plan-icon"/>}
-                insertAfter={<Button view="flat-secondary" className="src-power-dialog-close" aria-label="Close"
-                    onClick={onClose}><Icon data={Xmark} size={18}/></Button>}/>
+                insertAfter={<div className="src-power-tools">
+                    {owners.length > 0 && <div className="src-power-navigation">
+                        <Text color="secondary" aria-live="polite">{current + 1} / {owners.length}</Text>
+                        <Button view="flat-secondary" aria-label="Previous change" title={`Previous change (${modifier}↑)`}
+                            onClick={() => move(-1)}><Icon data={ArrowUp} size={16}/></Button>
+                        <Button view="flat-secondary" aria-label="Next change" title={`Next change (${modifier}↓)`}
+                            onClick={() => move(1)}><Icon data={ArrowDown} size={16}/></Button>
+                    </div>}
+                    <Button view="flat-secondary" className="src-power-dialog-close" aria-label="Close"
+                    onClick={onClose}><Icon data={Xmark} size={18}/></Button>
+                </div>}/>
             <Dialog.Body>
                 {data?.error && <Text color="danger" role="alert">{data.error}</Text>}
                 {single && <JobName diff={diffs[0]} as="p"/>}
-                {diffs.length > 0 && <div className="src-power-plan-content" data-single={single || undefined}
+                {diffs.length > 0 && <div ref={content} onScroll={syncScroll} className="src-power-plan-content" data-single={single || undefined}
                     tabIndex={single ? 0 : undefined} role={single ? 'region' : undefined}
                     aria-label={single ? diffs[0].name : undefined}>
-                    {single ? <PlanDiff {...diffs[0]} single/> :
-                        diffs.map((diff, index) => <PlanSection key={index} diff={diff}/>)}
+                    {plans}
                 </div>}
             </Dialog.Body>
         </dialog>

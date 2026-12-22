@@ -46,7 +46,7 @@
 .src-power-dialog .g-dialog-body > :not(.src-power-plan-content) {
     flex-shrink: 0;
 }
-.src-power-dialog-close {
+.src-power-tools {
     margin-inline-start: auto;
 }
 .src-power-plan-icon {
@@ -179,4 +179,22 @@
 }
 .src-power-diff .meta {
     color: var(--g-color-text-info);
+}
+.src-power-tools,
+.src-power-navigation {
+    display: flex;
+    align-items: center;
+}
+.src-power-navigation {
+    margin-inline-end: 8px;
+    padding-inline-end: 8px;
+    border-inline-end: 1px solid var(--g-color-line-generic);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+.src-power-navigation > :first-child {
+    margin-inline-end: 6px;
+}
+.src-power-diff [aria-current] {
+    box-shadow: inset 3px 0 var(--g-color-text-primary);
 }
