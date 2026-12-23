@@ -45,3 +45,18 @@ test('allows native task openers without ARIA hints but excludes confirmation bu
     button.closest = () => ({});
     assert.equal(opensApprovalDialog(button), false);
 });
+
+test('keeps running tasks and their plans visible without selecting unrelated queued jobs', () => {
+    const running = workflow('1');
+    const [plan, apply, queued] = running.tasks;
+    plan.status = 'TS_SUCCESS';
+    apply.status = 'TS_PROCESSING';
+    queued.status = 'TS_CREATED';
+    queued.needs = [apply.id];
+    const visible = () => selectedTasks([running, workflow('2')], new Set(['22']));
+    assert.deepEqual(visible(), new Set(['1', '11', '12', '2', '21', '22']));
+    apply.status = 'TS_SUCCESS';
+    assert.deepEqual(visible(), new Set(['2', '21', '22']));
+    queued.status = {code: 'TS_PROCESSING'};
+    assert.deepEqual(visible(), new Set(['1', '13', '2', '21', '22']));
+});

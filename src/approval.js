@@ -67,13 +67,18 @@ export function selectedTasks(workflows, pending) {
     for (const workflow of workflows) {
         const jobs = workflow.tasks ?? [];
         for (const job of jobs) {
-            if (!pending.has(job.id)) continue;
+            const waiting = pending.has(job.id);
+            const status = job.status?.code ?? job.status;
+            if (!waiting && status !== 'TS_PROCESSING') continue;
+            selected.add(job.id);
             selected.add(workflow.id);
             for (const other of jobs) {
                 if (job.name.startsWith('apply-') && other.name === job.name.replace(/^apply-/, 'plan-')) {
                     selected.add(other.id);
                 }
-                if (other.needs?.includes?.(job.name) || other.needs?.includes?.(job.id)) selected.add(other.id);
+                if (waiting && (other.needs?.includes?.(job.name) || other.needs?.includes?.(job.id))) {
+                    selected.add(other.id);
+                }
             }
         }
     }

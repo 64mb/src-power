@@ -377,7 +377,7 @@ async function start() {
         filter.host.style.cssText = 'display:inline-flex;vertical-align:middle;margin-inline-end:4px';
         filter.root.render(<ThemeProvider theme={theme} scoped rootClassName="src-power-theme src-power-button-theme">
             <Button view="normal" size="m" selected={pendingOnly} aria-pressed={pendingOnly}
-                title="Waiting for approval" aria-label="Waiting for approval" onClick={() => {
+                title="Waiting for approval and running tasks" aria-label="Waiting for approval and running tasks" onClick={() => {
                     api.storage.local.set({pendingOnly: !pendingOnly});
                 }}>
                 <Icon data={WizardIcon} size={16}/>
