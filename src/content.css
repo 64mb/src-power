@@ -10,8 +10,12 @@
     max-inline-size: min(15rem, 28vw);
 }
 .src-power-theme .g-button_view_outlined {
-    --g-button-text-color: var(--g-color-base-brand);
-    --g-button-text-color-hover: var(--g-color-base-brand-hover);
+    --g-button-text-color: #4e67bc;
+    --g-button-text-color-hover: #3f5799;
+}
+.src-power-theme.g-root_theme_dark .g-button_view_outlined {
+    --g-button-text-color: #86a8ff;
+    --g-button-text-color-hover: #a9c1ff;
 }
 .src-power-dialog {
     --_--side-padding: clamp(16px, 3vw, 32px);
@@ -197,4 +201,13 @@
 }
 .src-power-diff [aria-current] {
     box-shadow: inset 3px 0 var(--g-color-text-primary);
+}
+
+.src-power-tools {
+    gap: 8px;
+}
+.src-power-approve {
+    --g-color-base-brand: var(--g-color-text-primary);
+    --g-color-base-brand-hover: var(--g-color-text-secondary);
+    --g-color-text-brand-contrast: var(--g-color-base-background);
 }

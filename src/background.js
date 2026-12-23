@@ -1,4 +1,4 @@
-import {api, archiveOrigin, defaultOrigins, isPlanPage} from './shared.js';
+import {api, archiveOrigin, defaultOrigins, validatePlanSender} from './shared.js';
 import {downloadLimit, extractReports, readBytes} from './archive.js';
 
 const scripts = [
@@ -47,11 +47,8 @@ api.storage.onChanged.addListener((changes, area) => {
 });
 
 async function loadPlan(rawUrl, sender) {
-    const site = new URL(sender.url);
     const {origins} = await api.storage.local.get({origins: defaultOrigins});
-    if (sender.frameId !== 0 || !origins.includes(site.origin) || !isPlanPage(site.pathname)) {
-        throw new Error('This SourceCraft site is disabled');
-    }
+    validatePlanSender(sender, origins);
     const url = new URL(rawUrl);
     if (url.origin !== archiveOrigin || url.username || url.password) {
         throw new Error('SourceCraft returned an unsupported archive host');

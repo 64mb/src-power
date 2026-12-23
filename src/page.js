@@ -1,4 +1,5 @@
-import {checkRunLink, isPlanPage, pullRequestPath} from './shared.js';
+import {markApprovals, selectedTasks, taskForElement} from './approval.js';
+import {checkRunLink, isPlan, isPlanPage, pullRequestPath} from './shared.js';
 
 const graphCard = '[data-qa="ci-task-graph-card"]';
 const graphView = '[class*="TaskGraph-module__main"]';
@@ -9,6 +10,7 @@ const artifactButtons = [
     '[class*="CubeLog-module__header"] button[aria-haspopup="dialog"]',
     drawerButtons,
     checkRunLink,
+    'button[data-src-power-approve]',
 ].join(',');
 
 const treeSelector = '[class*="LaunchTreeSidebar-module__container"]';
@@ -24,11 +26,6 @@ function* reactAncestors(element) {
         if (root.stateNode?.current === root.alternate) fiber = fiber.alternate;
     }
     for (; fiber; fiber = fiber.return) yield fiber.memoizedProps;
-}
-
-function isPlan(artifact) {
-    return /^\.\/plan(?:\/plan\.html|\/|\.txt|\.html)?$/.test(artifact?.localPath) &&
-        artifact.status === 'AS_SUCCESS' && typeof artifact.id === 'string' && /^\d+$/.test(artifact.id);
 }
 
 function pullRequestCheck(link) {
@@ -68,29 +65,31 @@ function findPlans(button) {
     return [];
 }
 
-function taskNamesByArtifact() {
-    const names = new Map();
-    // graph cards may be virtualized, while the graph container keeps the full run
+function runWorkflows() {
     for (const selector of [graphView, logsView, graphCard]) {
         for (const props of reactAncestors(document.querySelector(selector))) {
-            const workflows = props?.flux?.workflows;
-            if (!Array.isArray(workflows)) continue;
-            for (const workflow of workflows) {
-                for (const task of workflow.tasks ?? []) {
-                    for (const cube of task.cubes ?? []) {
-                        for (const artifact of cube.artifacts ?? []) {
-                            if (isPlan(artifact) && task.name) names.set(artifact.id, task.name);
-                        }
-                    }
+            if (props?.flux?.workflows?.length) return props.flux.workflows;
+        }
+    }
+    return [];
+}
+
+function taskNamesByArtifact(workflows) {
+    const names = new Map();
+    for (const workflow of workflows) {
+        for (const task of workflow.tasks ?? []) {
+            for (const cube of task.cubes ?? []) {
+                for (const artifact of cube.artifacts ?? []) {
+                    if (isPlan(artifact) && task.name) names.set(artifact.id, task.name);
                 }
             }
-            if (names.size) return names;
         }
     }
     return names;
 }
 
 function start() {
+    let approvalPlans = new Map();
     let marked = new Set();
     let scheduled = false;
     let tree;
@@ -106,6 +105,7 @@ function start() {
     }
 
     function artifactIds(button) {
+        if (approvalPlans.has(button)) return approvalPlans.get(button);
         return button.matches(checkRunLink) ? findCheckPlans(button) : findPlans(button);
     }
 
@@ -158,9 +158,79 @@ function start() {
             const onClick = toggle[props]?.onClick;
             if (typeof onClick === 'function') {
                 onClick();
-                schedule();
-                break;
             }
+        }
+    }
+
+    const filterStyles = new CSSStyleSheet();
+    filterStyles.replaceSync(`
+        html[data-src-power-hide-all] [data-qa="launch-approve-all"] { display: none !important; }
+        ${graphCard} :has(> button[data-src-power-target] + [data-src-power-surface]) {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            flex-wrap: nowrap;
+        }
+        ${graphCard} button[data-src-power-target] { flex-shrink: 0; }
+        [class*="LogRowHeader-module__actions"]:has(> button[data-src-power-target]) {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            flex-shrink: 0;
+        }
+        [class*="LogRowHeader-module__actions"]:has(> button[data-src-power-target]) > [data-src-power-surface] {
+            margin: 0 !important;
+        }
+        [class*="LogRowHeader-module__actions"] > button[data-src-power-target] {
+            --_--height: 24px;
+            --_--padding: 8px;
+            --_--icon-offset: 4px;
+            --_--border-radius: var(--g-border-radius-s);
+        }
+        :has(> [class*="LogRowHeader-module__actions"] > button[data-src-power-target])
+            > :is([class*="LogRowHeader-module__name"], [class*="LogRowHeader-module__warningText"]) {
+            min-width: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        [data-src-power-hidden="tree"] { display: none !important; }
+        [data-src-power-hidden="graph"] { visibility: hidden !important; }
+        .g-text-input:has(+ [data-src-power-surface="pending"]) { max-width: calc(100% - 36px); }
+    `);
+    document.adoptedStyleSheets.push(filterStyles);
+
+    function filterTree(workflows, tasks, pending) {
+        document.documentElement.toggleAttribute('data-src-power-has-pending', pending.size > 0);
+        const enabled = document.documentElement.hasAttribute('data-src-power-pending');
+        const selected = selectedTasks(workflows, pending);
+        const items = new Map(tasks);
+        for (const workflow of workflows) items.set(workflow.id, workflow);
+        const hidden = new Set();
+        if (enabled && pending.size) {
+            const rows = document.querySelectorAll(
+                `${taskSelector}, [class*="TreeItem-module__item--"], ${graphCard}`);
+            for (const row of rows) {
+                const item = taskForElement(row, reactAncestors, items);
+                if (!item || selected.has(item.id)) continue;
+                hidden.add(row.closest('.react-flow__node') ?? row);
+            }
+            for (const edge of document.querySelectorAll('.react-flow__edge')) {
+                for (const props of reactAncestors(edge)) {
+                    if (!props?.source || !props.target) continue;
+                    if (!selected.has(props.source) || !selected.has(props.target)) hidden.add(edge);
+                    break;
+                }
+            }
+        }
+        for (const element of document.querySelectorAll('[data-src-power-hidden]')) {
+            if (!hidden.has(element)) {
+                delete element.dataset.srcPowerHidden;
+            }
+        }
+        for (const element of hidden) {
+            if (element.dataset.srcPowerHidden) continue;
+            element.dataset.srcPowerHidden = element.closest(graphView) ? 'graph' : 'tree';
         }
     }
 
@@ -172,7 +242,11 @@ function start() {
             checkPath = location.pathname;
         }
         if (isPlanPage(location.pathname)) {
-            const names = document.querySelector(drawerButtons) ? taskNamesByArtifact() : new Map();
+            const workflows = runWorkflows();
+            const {tasks, pending, plansByButton} = markApprovals(workflows, reactAncestors);
+            approvalPlans = plansByButton;
+            filterTree(workflows, tasks, pending);
+            const names = document.querySelector(drawerButtons) ? taskNamesByArtifact(workflows) : new Map();
             for (const button of document.querySelectorAll(artifactButtons)) {
                 const ids = artifactIds(button);
                 const plans = ids.join(',');
@@ -186,6 +260,7 @@ function start() {
                 buttons.add(button);
             }
         }
+        if (!isPlanPage(location.pathname)) filterTree([], new Map(), new Set());
         for (const button of marked) {
             if (!buttons.has(button)) {
                 delete button.dataset.srcPowerPlans;
@@ -203,7 +278,7 @@ function start() {
     }
 
     new MutationObserver(schedule).observe(document.documentElement, {
-        subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'data-src-power-collapse'],
+        subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'data-src-power-collapse', 'data-src-power-pending', 'disabled', 'aria-disabled'],
     });
     schedule();
     document.addEventListener('pointerover', discoverCheckPlans);

@@ -1,14 +1,14 @@
 import {useEffect, useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {Plus, TrashBin} from '@gravity-ui/icons';
-import {Button, Card, Icon, Switch, Text, TextInput, ThemeProvider} from '@gravity-ui/uikit';
+import {Button, Card, Icon, Label, Switch, Text, TextInput, ThemeProvider} from '@gravity-ui/uikit';
 import '@gravity-ui/uikit/styles/styles.css';
 import './options.css';
-import {api, defaultOrigins, normalizeOrigin} from './shared.js';
+import {api, changedViews, defaultOrigins, normalizeOrigin, viewDefaults} from './shared.js';
 
 function Settings() {
     const [origins, setOrigins] = useState(null);
-    const [collapseTasks, setCollapseTasks] = useState(true);
+    const [views, setViews] = useState(viewDefaults);
     const [input, setInput] = useState('');
     const [adding, setAdding] = useState(false);
     const [error, setError] = useState('');
@@ -18,14 +18,14 @@ function Settings() {
         function synchronize(changes, area) {
             if (area !== 'local') return;
             if (changes.origins) setOrigins(changes.origins.newValue ?? defaultOrigins);
-            if (changes.collapseTasks) setCollapseTasks(changes.collapseTasks.newValue ?? true);
+            setViews(previous => ({...previous, ...changedViews(changes)}));
         }
 
         api.storage.onChanged.addListener(synchronize);
-        api.storage.local.get({origins: defaultOrigins, collapseTasks: true})
+        api.storage.local.get({origins: defaultOrigins, ...viewDefaults})
             .then((settings) => {
                 setOrigins(settings.origins);
-                setCollapseTasks(settings.collapseTasks);
+                setViews(settings);
             })
             .catch((failure) => setError(failure.message));
         return () => api.storage.onChanged.removeListener(synchronize);
@@ -74,11 +74,10 @@ function Settings() {
         }
     }
 
-    async function updateCollapse(checked) {
+    async function updateView(key, checked) {
         setError('');
         try {
-            await api.storage.local.set({collapseTasks: checked});
-            setCollapseTasks(checked);
+            await api.storage.local.set({[key]: checked});
         } catch (failure) {
             setError(failure.message);
         }
@@ -122,12 +121,27 @@ function Settings() {
                     <Icon data={Plus} size={16}/>Add domain
                 </Button>}
             </section>
-            <section className="logs-settings" aria-labelledby="logs-settings-heading">
-                <Text as="h2" variant="subheader-1" id="logs-settings-heading">Logs</Text>
-                <Switch checked={collapseTasks} disabled={!origins} onUpdate={updateCollapse}>
-                    Collapse tasks when opening Logs
+            <section className="logs-settings">
+                <Text as="h2" variant="subheader-1">CI/CD runs</Text>
+                <Switch checked={views.hideApproveAll} disabled={!origins}
+                    onUpdate={checked => updateView('hideApproveAll', checked)}>
+                    Hide <Label size="xs">Approve all</Label> button
                 </Switch>
             </section>
+            {['Graph', 'Logs'].map(view => <section key={view} className="logs-settings">
+                <Text as="h2" variant="subheader-1">{view}</Text>
+                {['Plan', 'Reject'].map(action => {
+                    const key = view.toLowerCase() + action;
+                    return <Switch key={key} checked={views[key]} disabled={!origins}
+                        onUpdate={checked => updateView(key, checked)}>
+                        Show <Label size="xs">{action}</Label> button in {view}
+                    </Switch>;
+                })}
+                {view === 'Logs' && <Switch checked={views.collapseTasks} disabled={!origins}
+                    onUpdate={checked => updateView('collapseTasks', checked)}>
+                    Collapse tasks when opening Logs
+                </Switch>}
+            </section>)}
             {error && <Text as="p" color="danger" role="alert" className="settings-error">{error}</Text>}
         </Card>
     </main>;

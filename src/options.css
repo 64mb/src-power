@@ -76,12 +76,15 @@ body {
     overflow-wrap: anywhere;
 }
 .logs-settings {
+    display: grid;
+    justify-items: start;
+    gap: 10px;
     border-top: 1px solid var(--g-color-line-generic);
     padding-top: 16px;
     margin-top: 16px;
 }
 .settings-card .logs-settings h2 {
-    margin-bottom: 10px;
+    margin-bottom: 0;
 }
 .settings-error {
     margin: 12px 0 0;
