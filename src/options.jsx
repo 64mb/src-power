@@ -1,9 +1,10 @@
 import {useEffect, useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import {Plus, TrashBin} from '@gravity-ui/icons';
+import {Eye, FileCode, Plus, TrashBin, Xmark} from '@gravity-ui/icons';
 import {Button, Card, Icon, Label, Switch, Text, TextInput, ThemeProvider} from '@gravity-ui/uikit';
 import '@gravity-ui/uikit/styles/styles.css';
 import './options.css';
+import {WizardIcon} from './WizardIcon.jsx';
 import {api, changedViews, defaultOrigins, normalizeOrigin, viewDefaults} from './shared.js';
 
 function Settings() {
@@ -123,9 +124,13 @@ function Settings() {
             </section>
             <section className="logs-settings">
                 <Text as="h2" variant="subheader-1">CI/CD runs</Text>
+                <Switch checked={views.showApprovalFilter} disabled={!origins}
+                    onUpdate={checked => updateView('showApprovalFilter', checked)}>
+                    Show <Label size="xs" theme="warning" icon={<Icon data={WizardIcon} size={12}/>}>Waiting for approval</Label> filter in Graph and Logs
+                </Switch>
                 <Switch checked={views.hideApproveAll} disabled={!origins}
                     onUpdate={checked => updateView('hideApproveAll', checked)}>
-                    Hide <Label size="xs">Approve all</Label> button
+                    Hide <Label size="xs" className="approve-label" icon={<Icon data={Eye} size={12}/>}>Approve all</Label> button
                 </Switch>
             </section>
             {['Graph', 'Logs'].map(view => <section key={view} className="logs-settings">
@@ -134,7 +139,11 @@ function Settings() {
                     const key = view.toLowerCase() + action;
                     return <Switch key={key} checked={views[key]} disabled={!origins}
                         onUpdate={checked => updateView(key, checked)}>
-                        Show <Label size="xs">{action}</Label> button in {view}
+                        Show <Label size="xs" theme={action === 'Plan' ? 'info' : 'danger'}
+                            className={action === 'Plan' ? 'plan-label' : undefined}
+                            icon={<Icon data={action === 'Plan' ? FileCode : Xmark} size={12}/>}>
+                            {action}
+                        </Label> button in {view}
                     </Switch>;
                 })}
                 {view === 'Logs' && <Switch checked={views.collapseTasks} disabled={!origins}

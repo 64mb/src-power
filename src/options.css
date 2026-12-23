@@ -89,3 +89,32 @@ body {
 .settings-error {
     margin: 12px 0 0;
 }
+.logs-settings .g-switch {
+    align-items: center;
+}
+.logs-settings .g-control-label__indicator {
+    display: flex;
+}
+.logs-settings .g-switch__text {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-block-start: 0;
+    line-height: 20px;
+}
+.logs-settings .g-label {
+    height: 18px;
+}
+.logs-settings .plan-label {
+    --_--text-color: #4e67bc;
+    --_--bg-color: #4e67bc20;
+}
+.g-root_theme_dark .logs-settings .plan-label {
+    --_--text-color: #86a8ff;
+    --_--bg-color: #86a8ff20;
+}
+.logs-settings .approve-label {
+    --_--text-color: var(--g-color-text-primary);
+    --_--bg-color: var(--g-color-base-generic);
+}

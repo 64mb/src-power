@@ -35,6 +35,7 @@ export function normalizeOrigin(value) {
 
 export const viewDefaults = {
     hideApproveAll: false,
+    showApprovalFilter: true,
     pendingOnly: false,
     collapseTasks: true,
     graphPlan: true,

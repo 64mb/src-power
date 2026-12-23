@@ -1,3 +1,4 @@
+import {syncGraphFilter, watchGraph} from './graph.js';
 import {markApprovals, selectedTasks, taskForElement} from './approval.js';
 import {checkRunLink, isPlan, isPlanPage, pullRequestPath} from './shared.js';
 
@@ -16,7 +17,7 @@ const artifactButtons = [
 const treeSelector = '[class*="LaunchTreeSidebar-module__container"]';
 const taskSelector = '[class*="TreeItem-module__taskItem"]';
 
-function* reactAncestors(element) {
+function* reactFibers(element) {
     if (!element) return;
     const fiberKey = Object.keys(element).find((key) => key.startsWith('__reactFiber$'));
     let fiber = element[fiberKey];
@@ -25,7 +26,26 @@ function* reactAncestors(element) {
         while (root.return) root = root.return;
         if (root.stateNode?.current === root.alternate) fiber = fiber.alternate;
     }
-    for (; fiber; fiber = fiber.return) yield fiber.memoizedProps;
+    for (; fiber; fiber = fiber.return) yield fiber;
+}
+
+function* reactAncestors(element) {
+    for (const fiber of reactFibers(element)) yield fiber.memoizedProps;
+}
+
+// the graph keeps its full configuration in a ref for incremental updates
+function graphContext(canvas) {
+    let viewport;
+    for (const fiber of reactFibers(canvas)) {
+        const props = fiber.memoizedProps;
+        if (props?.graph?.setEntities && props.layout?.nodes) viewport = props;
+        if (!viewport || !props?.flux) continue;
+        for (let hook = fiber.memoizedState; hook; hook = hook.next) {
+            const config = hook.memoizedState?.current;
+            if (config?.settings?.blockComponents?.TaskGraphNode &&
+                Array.isArray(config.blocks) && Array.isArray(config.connections)) return {graph: viewport.graph, layout: viewport.layout, config};
+        }
+    }
 }
 
 function pullRequestCheck(link) {
@@ -200,27 +220,40 @@ function start() {
     `);
     document.adoptedStyleSheets.push(filterStyles);
 
+    const filteredGraphs = new WeakMap();
+    const watchers = new Map();
+
     function filterTree(workflows, tasks, pending) {
         document.documentElement.toggleAttribute('data-src-power-has-pending', pending.size > 0);
         const enabled = document.documentElement.hasAttribute('data-src-power-pending');
         const selected = selectedTasks(workflows, pending);
+        const active = enabled && pending.size > 0;
+        const visibleGraphs = new Set();
+        for (const canvas of document.querySelectorAll('[class*="TaskGraph-module__canvas"]')) {
+            const context = graphContext(canvas);
+            if (!context) continue;
+            const {graph, config} = context;
+            syncGraphFilter(filteredGraphs, graph, config, active ? selected : null, context.layout);
+            if (active) {
+                visibleGraphs.add(graph);
+                if (!watchers.has(graph)) watchers.set(graph, watchGraph(graph, schedule));
+            }
+        }
+        for (const [graph, unsubscribe] of watchers) {
+            if (visibleGraphs.has(graph)) continue;
+            unsubscribe();
+            watchers.delete(graph);
+        }
         const items = new Map(tasks);
         for (const workflow of workflows) items.set(workflow.id, workflow);
         const hidden = new Set();
-        if (enabled && pending.size) {
+        if (active) {
             const rows = document.querySelectorAll(
                 `${taskSelector}, [class*="TreeItem-module__item--"], ${graphCard}`);
             for (const row of rows) {
                 const item = taskForElement(row, reactAncestors, items);
                 if (!item || selected.has(item.id)) continue;
-                hidden.add(row.closest('.react-flow__node') ?? row);
-            }
-            for (const edge of document.querySelectorAll('.react-flow__edge')) {
-                for (const props of reactAncestors(edge)) {
-                    if (!props?.source || !props.target) continue;
-                    if (!selected.has(props.source) || !selected.has(props.target)) hidden.add(edge);
-                    break;
-                }
+                hidden.add(row.closest('[class*="TaskGraph-module__taskBlock"]') ?? row);
             }
         }
         for (const element of document.querySelectorAll('[data-src-power-hidden]')) {
