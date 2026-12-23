@@ -103,8 +103,9 @@ body {
     margin-block-start: 0;
     line-height: 20px;
 }
-.logs-settings .g-label {
-    height: 18px;
+.logs-settings .g-label__text {
+    line-height: var(--_--height);
+    align-items: center;
 }
 .logs-settings .plan-label {
     --_--text-color: #4e67bc;

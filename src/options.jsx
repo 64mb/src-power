@@ -126,11 +126,11 @@ function Settings() {
                 <Text as="h2" variant="subheader-1">CI/CD runs</Text>
                 <Switch checked={views.showApprovalFilter} disabled={!origins}
                     onUpdate={checked => updateView('showApprovalFilter', checked)}>
-                    Show <Label size="xs" theme="warning" icon={<Icon data={WizardIcon} size={12}/>}>Waiting for approval</Label> filter in Graph and Logs
+                    Show <Label size="xxs" theme="warning" icon={<Icon data={WizardIcon} size={12}/>}>Waiting for approval</Label> filter in Graph and Logs
                 </Switch>
                 <Switch checked={views.hideApproveAll} disabled={!origins}
                     onUpdate={checked => updateView('hideApproveAll', checked)}>
-                    Hide <Label size="xs" className="approve-label" icon={<Icon data={Eye} size={12}/>}>Approve all</Label> button
+                    Hide <Label size="xxs" className="approve-label" icon={<Icon data={Eye} size={12}/>}>Approve all</Label> button
                 </Switch>
             </section>
             {['Graph', 'Logs'].map(view => <section key={view} className="logs-settings">
@@ -139,7 +139,7 @@ function Settings() {
                     const key = view.toLowerCase() + action;
                     return <Switch key={key} checked={views[key]} disabled={!origins}
                         onUpdate={checked => updateView(key, checked)}>
-                        Show <Label size="xs" theme={action === 'Plan' ? 'info' : 'danger'}
+                        Show <Label size="xxs" theme={action === 'Plan' ? 'info' : 'danger'}
                             className={action === 'Plan' ? 'plan-label' : undefined}
                             icon={<Icon data={action === 'Plan' ? FileCode : Xmark} size={12}/>}>
                             {action}
